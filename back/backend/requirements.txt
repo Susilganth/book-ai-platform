@@ -1,0 +1,10 @@
+Django
+djangorestframework
+chromadb
+sentence-transformers
+requests
+fuzzywuzzy
+python-Levenshtein
+Pillow
+pytesseract
+clamd
