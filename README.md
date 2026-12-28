@@ -1,17 +1,15 @@
-# 📚 Book AI Platform — Download & Setup Guide
+# 📚 Book AI Platform — Rust Backend Release (`rust-version`)
 
-Cross-platform instructions to download, install, and run **Book AI Platform** on **Windows**, **macOS**, **Linux**, and **Mobile (PWA)**.
+This branch swaps the Django backend for a **Rust (Axum + Tokio + SQLite)** backend in `back-rust/` while keeping the React frontend (`frontend/`).
 
 ---
 
-## ✅ Prerequisites & Compatibility
-
-Ensure the following are installed on your device before starting:
+## ✅ Prerequisites
 
 | Requirement | Recommended Version | Notes |
 | --- | --- | --- |
 | **Git** | Latest | To clone the repository |
-| **Python** | 3.10 – 3.12 | Required for Django backend & AI/RAG packages |
+| **Rust & Cargo** | Latest stable (`rustup`) | Required for the Rust backend |
 | **Node.js & npm** | Node 18+ (LTS) | Required for React frontend |
 | **LM Studio** | Latest | Required for local LLM inference (`http://127.0.0.1:1234`) |
 
@@ -22,7 +20,7 @@ Ensure the following are installed on your device before starting:
 Open a terminal (Command Prompt / PowerShell on Windows, Terminal on macOS/Linux) and run:
 
 ```bash
-git clone https://github.com/Susilganth/book-ai-platform.git
+git clone -b rust-version https://github.com/Susilganth/book-ai-platform.git
 cd book-ai-platform
 ```
 
@@ -32,15 +30,10 @@ cd book-ai-platform
 
 ### Windows (PowerShell / Command Prompt)
 
-#### Backend
+#### Backend (Rust / Axum)
 ```powershell
-cd back\backend
-python -m venv venv
-venv\Scripts\activate
-pip install -r requirements.txt
-copy .env.example .env
-python manage.py migrate
-python manage.py runserver
+cd back-rust
+cargo run --release
 ```
 
 #### Frontend (open a new terminal)
@@ -54,15 +47,10 @@ npm start
 
 ### macOS (Terminal)
 
-#### Backend
+#### Backend (Rust / Axum)
 ```bash
-cd back/backend
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
-python manage.py migrate
-python manage.py runserver
+cd back-rust
+cargo run --release
 ```
 
 #### Frontend (open a new terminal)
@@ -76,15 +64,10 @@ npm start
 
 ### Linux (Ubuntu / Debian / Arch / Fedora)
 
-#### Backend
+#### Backend (Rust / Axum)
 ```bash
-cd back/backend
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
-python manage.py migrate
-python manage.py runserver
+cd back-rust
+cargo run --release
 ```
 
 #### Frontend (open a new terminal)
