@@ -31,3 +31,34 @@ pub struct FreeBookImportRequest {
     pub image_url: Option<String>,
     pub rating: Option<f64>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Review {
+    pub id: i64,
+    pub book_id: i64,
+    pub reviewer: String,
+    pub rating: i64,
+    pub comment: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateReviewRequest {
+    pub reviewer: Option<String>,
+    pub rating: i64,
+    pub comment: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReadingProgress {
+    pub book_id: i64,
+    pub page_index: i64,
+    pub status: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateProgressRequest {
+    pub page_index: Option<i64>,
+    pub status: Option<String>,
+}

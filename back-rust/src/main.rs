@@ -12,9 +12,9 @@ use std::sync::{Arc, Mutex};
 use tower_http::cors::{Any, CorsLayer};
 
 use crate::routes::{
-    ask_question, get_book_detail, get_books, get_similar_books, import_free_book,
-    list_free_books, read_book_pages, recommend_books, scan_book, upload_books,
-    visual_search_books, DbPool,
+    ask_question, create_book_review, get_book_detail, get_book_progress, get_book_reviews,
+    get_books, get_similar_books, import_free_book, list_free_books, read_book_pages,
+    recommend_books, scan_book, update_book_progress, upload_books, visual_search_books, DbPool,
 };
 
 fn init_db(path: &str) -> DbPool {
@@ -32,6 +32,28 @@ fn init_db(path: &str) -> DbPool {
         [],
     )
     .expect("Failed to initialize books_book table");
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS books_review (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            book_id INTEGER NOT NULL,
+            reviewer TEXT NOT NULL DEFAULT 'Reader',
+            rating INTEGER NOT NULL,
+            comment TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )",
+        [],
+    )
+    .expect("Failed to initialize books_review table");
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS books_progress (
+            book_id INTEGER PRIMARY KEY,
+            page_index INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'want_to_read',
+            updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )",
+        [],
+    )
+    .expect("Failed to initialize books_progress table");
     Arc::new(Mutex::new(conn))
 }
 
@@ -53,6 +75,8 @@ async fn main() {
         .route("/api/books/:id/similar/", get(get_similar_books))
         .route("/api/books/:id/scan/", post(scan_book))
         .route("/api/books/:id/read/", get(read_book_pages))
+        .route("/api/books/:id/reviews/", get(get_book_reviews).post(create_book_review))
+        .route("/api/books/:id/progress/", get(get_book_progress).post(update_book_progress))
         .route("/api/free-books/", get(list_free_books))
         .route("/api/free-books/import/", post(import_free_book))
         .route("/api/recommend/", get(recommend_books))

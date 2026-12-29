@@ -18,6 +18,8 @@ function BookReader() {
   const [flipDir, setFlipDir] = useState(null); // "next" | "prev" | null
   const [themeKey, setThemeKey] = useState(() => localStorage.getItem("bookai_reader_theme") || "paper");
   const [fontSize, setFontSize] = useState(16);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchMsg, setSearchMsg] = useState("");
   const [loading, setLoading] = useState(true);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
   const [barVisible, setBarVisible] = useState(true);
@@ -47,17 +49,51 @@ function BookReader() {
 
   useEffect(() => {
     setLoading(true);
-    axios
-      .get(apiUrl(`/api/books/${id}/read/`))
-      .then((res) => {
+    Promise.all([
+      axios.get(apiUrl(`/api/books/${id}/read/`)),
+      axios.get(apiUrl(`/api/books/${id}/progress/`)).catch(() => ({ data: null })),
+    ])
+      .then(([res, progRes]) => {
+        const loadedPages = res.data.pages || [];
         setBook(res.data.book);
-        setPages(res.data.pages || []);
+        setPages(loadedPages);
         setSource(res.data.source || "description");
-        setPageIndex(0);
+        const localSaved = Number(localStorage.getItem(`bookai_progress_${id}`) || 0);
+        const remoteSaved = progRes?.data?.page_index ?? 0;
+        const startIdx = Math.min(
+          Math.max(0, remoteSaved || localSaved),
+          Math.max(0, loadedPages.length - 1)
+        );
+        setPageIndex(startIdx);
         setLoading(false);
       })
       .catch(() => setLoading(false));
   }, [id]);
+
+  // Persist reading progress locally and sync to backend
+  useEffect(() => {
+    if (!pages.length || loading) return;
+    localStorage.setItem(`bookai_progress_${id}`, String(pageIndex));
+    const timer = setTimeout(() => {
+      const status = pageIndex >= pages.length - pageStep ? "finished" : "reading";
+      axios.post(apiUrl(`/api/books/${id}/progress/`), { page_index: pageIndex, status }).catch(() => {});
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [id, pageIndex, pages.length, pageStep, loading]);
+
+  const handleInBookSearch = (e) => {
+    e.preventDefault();
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return setSearchMsg("");
+    const foundIdx = pages.findIndex((p, idx) => idx >= pageIndex && p.toLowerCase().includes(q));
+    const fallbackIdx = foundIdx !== -1 ? foundIdx : pages.findIndex((p) => p.toLowerCase().includes(q));
+    if (fallbackIdx !== -1) {
+      setPageIndex(fallbackIdx);
+      setSearchMsg(`Found on page ${fallbackIdx + 1}`);
+    } else {
+      setSearchMsg("No match found");
+    }
+  };
 
   const goNext = useCallback(() => {
     pokeScrubber();
@@ -147,6 +183,31 @@ function BookReader() {
           >
             A+
           </button>
+          <form onSubmit={handleInBookSearch} style={{ display: "flex", gap: "4px", alignItems: "center" }}>
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Find in book..."
+              aria-label="Search inside book"
+              style={{
+                padding: "5px 9px",
+                borderRadius: "8px",
+                border: "1px solid #2a2a2e",
+                background: "#141416",
+                color: "#eee",
+                fontSize: "12px",
+                width: "130px",
+              }}
+            />
+            <button
+              type="submit"
+              style={{ padding: "6px 10px", borderRadius: "8px", border: "1px solid #2a2a2e", background: "#141416", color: "#c9a96e", fontSize: "12px", cursor: "pointer" }}
+            >
+              Find
+            </button>
+          </form>
+          {searchMsg && <span style={{ fontSize: "11.5px", color: "#c9a96e" }}>{searchMsg}</span>}
         </div>
       </div>
 

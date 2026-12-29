@@ -16,6 +16,12 @@ function BookDetail() {
   const [scanReport, setScanReport] = useState(null);
   const [scanning, setScanning] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [shelfStatus, setShelfStatus] = useState("none");
+  const [reviews, setReviews] = useState([]);
+  const [reviewerName, setReviewerName] = useState("");
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewError, setReviewError] = useState("");
 
   const runScan = (file = null) => {
     setScanning(true);
@@ -41,10 +47,14 @@ function BookDetail() {
     Promise.all([
       axios.get(apiUrl(`/api/books/${id}/`)),
       axios.get(apiUrl(`/api/books/${id}/similar/`), { params: { limit: 4 } }).catch(() => ({ data: [] })),
+      axios.get(apiUrl(`/api/books/${id}/progress/`)).catch(() => ({ data: { status: "none" } })),
+      axios.get(apiUrl(`/api/books/${id}/reviews/`)).catch(() => ({ data: [] })),
     ])
-      .then(([bookRes, simRes]) => {
+      .then(([bookRes, simRes, progRes, revRes]) => {
         setBook(bookRes.data);
         setSimilar(simRes.data || []);
+        setShelfStatus(progRes?.data?.status || "none");
+        setReviews(Array.isArray(revRes?.data) ? revRes.data : []);
         setLoading(false);
         runScan(null);
       })
@@ -53,6 +63,31 @@ function BookDetail() {
         setLoading(false);
       });
   }, [id]);
+
+  const updateShelfStatus = (newStatus) => {
+    setShelfStatus(newStatus);
+    axios.post(apiUrl(`/api/books/${id}/progress/`), { status: newStatus }).catch(() => {});
+  };
+
+  const handleReviewSubmit = async (e) => {
+    e.preventDefault();
+    if (!reviewComment.trim()) {
+      setReviewError("Please write a short review comment.");
+      return;
+    }
+    setReviewError("");
+    try {
+      const res = await axios.post(apiUrl(`/api/books/${id}/reviews/`), {
+        reviewer: reviewerName.trim() || "Reader",
+        rating: Number(reviewRating),
+        comment: reviewComment.trim(),
+      });
+      setReviews((prev) => [res.data, ...prev]);
+      setReviewComment("");
+    } catch {
+      setReviewError("Could not submit review. Please try again.");
+    }
+  };
 
   if (loading) return <div style={{ color: "#666", fontSize: "14px", padding: "20px" }}>Loading...</div>;
   if (!book) return <div style={{ color: "#666", fontSize: "14px", padding: "20px" }}>Book not found.</div>;
@@ -243,6 +278,94 @@ function BookDetail() {
               </label>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* BOOKSHELF STATUS & READER REVIEWS */}
+      <div style={{ marginTop: "44px" }}>
+        <div style={{ height: "1px", background: "#1e1e22", marginBottom: "28px" }} />
+        <p style={{ fontSize: "11px", letterSpacing: "0.2em", color: "#c9a96e", textTransform: "uppercase", fontWeight: 600, marginBottom: "10px" }}>
+          My Bookshelf
+        </p>
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "36px" }}>
+          {[
+            { key: "want_to_read", label: "Want to Read" },
+            { key: "reading", label: "Currently Reading" },
+            { key: "finished", label: "Finished" },
+          ].map((opt) => (
+            <button
+              key={opt.key}
+              onClick={() => updateShelfStatus(opt.key)}
+              style={{
+                padding: "8px 14px",
+                borderRadius: "8px",
+                border: shelfStatus === opt.key ? "1px solid #c9a96e" : "1px solid #2a2a2e",
+                background: shelfStatus === opt.key ? "rgba(201,169,110,0.16)" : "#141416",
+                color: shelfStatus === opt.key ? "#c9a96e" : "#aaa",
+                fontSize: "12.5px",
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              {shelfStatus === opt.key ? "✓ " : ""}
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
+        <p style={{ fontSize: "11px", letterSpacing: "0.2em", color: "#c9a96e", textTransform: "uppercase", fontWeight: 600, marginBottom: "6px" }}>
+          Community
+        </p>
+        <h2 style={{ fontFamily: "'DM Serif Display', serif", fontSize: "24px", fontWeight: 400, color: "#f0ece4", margin: "0 0 18px" }}>
+          Reader Reviews ({reviews.length})
+        </h2>
+
+        <form onSubmit={handleReviewSubmit} style={{ background: "#111113", border: "1px solid #202024", borderRadius: "12px", padding: "18px", marginBottom: "20px" }}>
+          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "10px" }}>
+            <input
+              type="text"
+              placeholder="Your name (optional)"
+              value={reviewerName}
+              onChange={(e) => setReviewerName(e.target.value)}
+              style={{ flex: "1 1 180px", padding: "8px 12px", borderRadius: "8px", border: "1px solid #2a2a2e", background: "#0c0c0e", color: "#f0ece4", fontSize: "13px" }}
+            />
+            <select
+              value={reviewRating}
+              onChange={(e) => setReviewRating(e.target.value)}
+              aria-label="Star rating"
+              style={{ padding: "8px 12px", borderRadius: "8px", border: "1px solid #2a2a2e", background: "#0c0c0e", color: "#c9a96e", fontSize: "13px" }}
+            >
+              {[5, 4, 3, 2, 1].map((n) => (
+                <option key={n} value={n}>{"★".repeat(n)} ({n}/5)</option>
+              ))}
+            </select>
+          </div>
+          <textarea
+            rows={3}
+            placeholder="Share your thoughts about this book..."
+            value={reviewComment}
+            onChange={(e) => setReviewComment(e.target.value)}
+            style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: "8px", border: "1px solid #2a2a2e", background: "#0c0c0e", color: "#f0ece4", fontSize: "13px", marginBottom: "10px" }}
+          />
+          {reviewError && <div style={{ color: "#fca5a5", fontSize: "12px", marginBottom: "8px" }}>{reviewError}</div>}
+          <button
+            type="submit"
+            style={{ padding: "8px 16px", borderRadius: "8px", border: "none", background: "#c9a96e", color: "#0a0a0a", fontWeight: 700, fontSize: "12.5px", cursor: "pointer" }}
+          >
+            Post Review
+          </button>
+        </form>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+          {reviews.map((rev) => (
+            <div key={rev.id} style={{ background: "#111113", border: "1px solid #202024", borderRadius: "10px", padding: "14px 16px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
+                <span style={{ fontWeight: 600, fontSize: "13.5px", color: "#f0ece4" }}>{rev.reviewer}</span>
+                <span style={{ color: "#c9a96e", fontSize: "12.5px" }}>{"★".repeat(rev.rating)}</span>
+              </div>
+              <p style={{ margin: 0, color: "#bdb9b0", fontSize: "13px", lineHeight: 1.5 }}>{rev.comment}</p>
+            </div>
+          ))}
         </div>
       </div>
 

@@ -10,7 +10,10 @@ use std::sync::{Arc, Mutex};
 
 use crate::{
     gutenberg::search_gutenberg,
-    models::{AskRequest, AskResponse, Book, FreeBookImportRequest},
+    models::{
+        AskRequest, AskResponse, Book, CreateReviewRequest, FreeBookImportRequest, ReadingProgress,
+        Review, UpdateProgressRequest,
+    },
     rag::{generate_rag_answer, retrieve_relevant_books},
 };
 
@@ -137,16 +140,41 @@ pub async fn read_book_pages(
         .map_err(|_| StatusCode::NOT_FOUND)?
     };
 
-    let pages = vec![
+    // Try fetching full plain-text content for Gutenberg / .txt URLs
+    let mut source = "description";
+    let mut pages = vec![
         format!("{}\n\nby {}", book.title, book.author),
         book.description.clone(),
         format!("Source URL: {}", book.url),
     ];
 
+    let url_lower = book.url.to_lowercase();
+    if url_lower.starts_with("http") && (url_lower.contains("gutenberg") || url_lower.ends_with(".txt")) {
+        if let Ok(resp) = reqwest::Client::new().get(&book.url).send().await {
+            if resp.status().is_success() {
+                if let Ok(text) = resp.text().await {
+                    let chunks: Vec<String> = text
+                        .split("\n\n")
+                        .map(|p| p.trim())
+                        .filter(|p| !p.is_empty())
+                        .collect::<Vec<_>>()
+                        .chunks(4)
+                        .take(120)
+                        .map(|c| c.join("\n\n"))
+                        .collect();
+                    if !chunks.is_empty() {
+                        pages = chunks;
+                        source = "gutenberg";
+                    }
+                }
+            }
+        }
+    }
+
     Ok(Json(json!({
         "book": book,
         "pages": pages,
-        "source": "description"
+        "source": source
     })))
 }
 
@@ -225,4 +253,150 @@ pub async fn ask_question(
         answer,
         books: relevant,
     })
+}
+
+pub async fn get_book_reviews(
+    State(db): State<DbPool>,
+    Path(id): Path<i64>,
+) -> Json<Vec<Review>> {
+    let conn = db.lock().unwrap();
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT id, book_id, reviewer, rating, comment, created_at FROM books_review WHERE book_id = ?1 ORDER BY id DESC",
+    ) else {
+        return Json(vec![]);
+    };
+    let Ok(rows) = stmt.query_map(params![id], |row| {
+        Ok(Review {
+            id: row.get(0)?,
+            book_id: row.get(1)?,
+            reviewer: row.get(2)?,
+            rating: row.get(3)?,
+            comment: row.get(4)?,
+            created_at: row.get(5)?,
+        })
+    }) else {
+        return Json(vec![]);
+    };
+    Json(rows.filter_map(Result::ok).collect())
+}
+
+pub async fn create_book_review(
+    State(db): State<DbPool>,
+    Path(id): Path<i64>,
+    Json(payload): Json<CreateReviewRequest>,
+) -> Result<Json<Review>, StatusCode> {
+    let comment = payload.comment.trim().to_string();
+    if comment.is_empty() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let rating = payload.rating.clamp(1, 5);
+    let reviewer = payload
+        .reviewer
+        .map(|r| r.trim().to_string())
+        .filter(|r| !r.is_empty())
+        .unwrap_or_else(|| "Reader".to_string());
+
+    let conn = db.lock().unwrap();
+    conn.execute(
+        "INSERT INTO books_review (book_id, reviewer, rating, comment) VALUES (?1, ?2, ?3, ?4)",
+        params![id, reviewer, rating, comment],
+    )
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let review_id = conn.last_insert_rowid();
+    let created_at: String = conn
+        .query_row(
+            "SELECT created_at FROM books_review WHERE id = ?1",
+            params![review_id],
+            |row| row.get(0),
+        )
+        .unwrap_or_default();
+
+    Ok(Json(Review {
+        id: review_id,
+        book_id: id,
+        reviewer,
+        rating,
+        comment,
+        created_at,
+    }))
+}
+
+pub async fn get_book_progress(
+    State(db): State<DbPool>,
+    Path(id): Path<i64>,
+) -> Json<ReadingProgress> {
+    let conn = db.lock().unwrap();
+    let res = conn.query_row(
+        "SELECT book_id, page_index, status, updated_at FROM books_progress WHERE book_id = ?1",
+        params![id],
+        |row| {
+            Ok(ReadingProgress {
+                book_id: row.get(0)?,
+                page_index: row.get(1)?,
+                status: row.get(2)?,
+                updated_at: row.get(3)?,
+            })
+        },
+    );
+    match res {
+        Ok(p) => Json(p),
+        Err(_) => Json(ReadingProgress {
+            book_id: id,
+            page_index: 0,
+            status: "none".to_string(),
+            updated_at: String::new(),
+        }),
+    }
+}
+
+pub async fn update_book_progress(
+    State(db): State<DbPool>,
+    Path(id): Path<i64>,
+    Json(payload): Json<UpdateProgressRequest>,
+) -> Result<Json<ReadingProgress>, StatusCode> {
+    let conn = db.lock().unwrap();
+    let existing = conn
+        .query_row(
+            "SELECT page_index, status FROM books_progress WHERE book_id = ?1",
+            params![id],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+        )
+        .unwrap_or((0, "reading".to_string()));
+
+    let page_index = payload.page_index.unwrap_or(existing.0).max(0);
+    let status = payload
+        .status
+        .unwrap_or(existing.1)
+        .trim()
+        .to_lowercase();
+    let valid_status = match status.as_str() {
+        "want_to_read" | "reading" | "finished" | "none" => status,
+        _ => "reading".to_string(),
+    };
+
+    conn.execute(
+        "INSERT INTO books_progress (book_id, page_index, status, updated_at)
+         VALUES (?1, ?2, ?3, datetime('now'))
+         ON CONFLICT(book_id) DO UPDATE SET
+           page_index = excluded.page_index,
+           status = excluded.status,
+           updated_at = datetime('now')",
+        params![id, page_index, valid_status],
+    )
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let updated_at: String = conn
+        .query_row(
+            "SELECT updated_at FROM books_progress WHERE book_id = ?1",
+            params![id],
+            |row| row.get(0),
+        )
+        .unwrap_or_default();
+
+    Ok(Json(ReadingProgress {
+        book_id: id,
+        page_index,
+        status: valid_status,
+        updated_at,
+    }))
 }
