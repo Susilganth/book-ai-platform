@@ -83,9 +83,10 @@ npm start
 
 ### 📱 Mobile / Tablet (PWA)
 
-1. Run the backend and frontend on your host computer on the same Wi-Fi network:
+1. Run the Rust backend on your host computer (it binds to `0.0.0.0:8000` by default) and the frontend on the same Wi-Fi network:
    ```bash
-   python manage.py runserver 0.0.0.0:8000
+   cd back-rust
+   cargo run --release
    ```
 2. Open `http://<YOUR_PC_LOCAL_IP>:3000` in your mobile browser (Chrome on Android, Safari on iOS).
 3. Tap **Add to Home Screen** / **Install App** to use it as a Progressive Web App (PWA).
@@ -105,6 +106,32 @@ npm start
 - **Frontend App:** `http://localhost:3000`
 - **Backend API:** `http://127.0.0.1:8000`
 - **LM Studio Server:** `http://127.0.0.1:1234`
+
+---
+
+## ⚖️ Rust (Axum) vs Django Comparison
+
+### Advantages of the Rust (`back-rust`) Version
+
+- **Speed & concurrency:** Axum runs on Tokio's async runtime and compiles to native machine code, so API routing, SQLite queries, and concurrent requests to Gutendex/LM Studio have much lower overhead than Django's Python runtime.
+- **Lower memory footprint:** A compiled Rust binary uses a fraction of the RAM that Django + Python AI libraries (Sentence Transformers, ChromaDB) require at idle.
+- **Simpler deployment:** Compiles down to a single executable with bundled SQLite (`rusqlite` with `bundled`) — no Python virtual environment (`venv`), `pip install`, or system SQLite library needed.
+- **Compile-time safety:** Serde deserialization, Rust types, and `Result`/`Option` handling catch missing fields, type mismatches, and unhandled errors before runtime.
+- **Drop-in compatibility:** Matches the same 11 `/api/*` routes, CORS setup, and `books_book` SQLite table schema as Django, so the React frontend works without changes.
+
+### Current Trade-offs (Where Django is Stronger)
+
+Because `back-rust/` is a lightweight first swap, a few Django features are currently simplified or stubbed:
+
+- **RAG search:** `back-rust/src/rag.rs` uses keyword overlap instead of Sentence Transformers embeddings + ChromaDB vector search, so semantic matches won't be as strong yet.
+- **Security scan & visual search:** `/api/books/:id/scan/` and `/api/books/visual-search/` in `back-rust/src/routes.rs` are currently lightweight placeholders rather than full malware/vision pipelines.
+- **3D reader pages:** `/api/books/:id/read/` returns title, description, and URL as pages rather than fetching full Gutenberg text chunks.
+- **Database locking:** Uses a `Mutex<Connection>` around SQLite, which is fine for local/small traffic but isn't as concurrent as a connection pool under heavy write load.
+
+### Bottom Line
+
+- **Rust wins** for raw server responsiveness, memory usage, deployment simplicity, and type safety.
+- **Django wins** for rich AI/ML ecosystem support (embeddings, vision, scraping) right out of the box — until those pieces are ported or called from Rust as separate services.
 
 ---
 
