@@ -8,7 +8,10 @@ import BookReader from "./pages/BookReader";
 import FreeBooks from "./pages/FreeBooks";
 import Settings from "./pages/Settings";
 import NotFound from "./pages/NotFound";
+import Auth from "./pages/Auth";
+import { PrivacyPolicy, TermsOfService } from "./pages/Legal";
 import ErrorBoundary from "./components/ErrorBoundary";
+import { AuthProvider } from "./AuthContext";
 
 function AppShell() {
   const [installPrompt, setInstallPrompt] = useState(null);
@@ -49,6 +52,7 @@ function AppShell() {
     { to: "/", label: "Library & Search", icon: "▤" },
     { to: "/free-books", label: "Free Online Books", icon: "📖" },
     { to: "/ask", label: "Ask AI Assistant", icon: "◈" },
+    { to: "/auth", label: "Account", icon: "◉" },
     { to: "/settings", label: "Settings", icon: "⚙" },
   ];
 
@@ -246,6 +250,9 @@ function AppShell() {
             <Route path="/free-books" element={<FreeBooks />} />
             <Route path="/ask" element={<Ask />} />
             <Route path="/settings" element={<Settings />} />
+            <Route path="/auth" element={<Auth />} />
+            <Route path="/privacy" element={<PrivacyPolicy />} />
+            <Route path="/terms" element={<TermsOfService />} />
             <Route path="/book/:id" element={<BookDetail />} />
             <Route path="/book/:id/read" element={<BookReader />} />
             <Route path="*" element={<NotFound />} />
@@ -260,7 +267,9 @@ function App() {
   return (
     <ErrorBoundary>
       <ThemeProvider>
-        <AppShell />
+        <AuthProvider>
+          <AppShell />
+        </AuthProvider>
       </ThemeProvider>
     </ErrorBoundary>
   );

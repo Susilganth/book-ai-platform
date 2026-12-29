@@ -1,20 +1,26 @@
+mod auth;
 mod gutenberg;
 mod models;
 mod rag;
 mod routes;
 
 use axum::{
-    routing::{get, post},
+    http::HeaderValue,
+    routing::{delete, get, post},
     Router,
 };
 use rusqlite::Connection;
 use std::sync::{Arc, Mutex};
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 
-use crate::routes::{
-    ask_question, create_book_review, get_book_detail, get_book_progress, get_book_reviews,
-    get_books, get_similar_books, import_free_book, list_free_books, read_book_pages,
-    recommend_books, scan_book, update_book_progress, upload_books, visual_search_books, DbPool,
+use crate::{
+    auth::{init_auth_tables, login, logout, me, register},
+    routes::{
+        ask_question, create_book_note, create_book_review, delete_book_note, get_book_detail,
+        get_book_notes, get_book_progress, get_book_reviews, get_books, get_similar_books,
+        import_free_book, list_free_books, read_book_pages, recommend_books, scan_book,
+        update_book_progress, upload_books, visual_search_books, DbPool,
+    },
 };
 
 fn init_db(path: &str) -> DbPool {
@@ -54,6 +60,18 @@ fn init_db(path: &str) -> DbPool {
         [],
     )
     .expect("Failed to initialize books_progress table");
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS books_note (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            book_id INTEGER NOT NULL,
+            page_index INTEGER NOT NULL DEFAULT 0,
+            note TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )",
+        [],
+    )
+    .expect("Failed to initialize books_note table");
+    init_auth_tables(&conn);
     Arc::new(Mutex::new(conn))
 }
 
@@ -63,12 +81,28 @@ async fn main() {
         .unwrap_or_else(|_| "../back/backend/db.sqlite3".to_string());
     let db = init_db(&db_path);
 
-    let cors = CorsLayer::new()
-        .allow_origin(Any)
-        .allow_methods(Any)
-        .allow_headers(Any);
+    let cors = match std::env::var("CORS_ALLOWED_ORIGINS") {
+        Ok(origins) if !origins.trim().is_empty() && origins.trim() != "*" => {
+            let list: Vec<HeaderValue> = origins
+                .split(',')
+                .filter_map(|o| o.trim().parse::<HeaderValue>().ok())
+                .collect();
+            CorsLayer::new()
+                .allow_origin(AllowOrigin::list(list))
+                .allow_methods(Any)
+                .allow_headers(Any)
+        }
+        _ => CorsLayer::new()
+            .allow_origin(Any)
+            .allow_methods(Any)
+            .allow_headers(Any),
+    };
 
     let app = Router::new()
+        .route("/api/auth/register/", post(register))
+        .route("/api/auth/login/", post(login))
+        .route("/api/auth/me/", get(me))
+        .route("/api/auth/logout/", post(logout))
         .route("/api/books/", get(get_books))
         .route("/api/books/visual-search/", post(visual_search_books))
         .route("/api/books/:id/", get(get_book_detail))
@@ -77,6 +111,8 @@ async fn main() {
         .route("/api/books/:id/read/", get(read_book_pages))
         .route("/api/books/:id/reviews/", get(get_book_reviews).post(create_book_review))
         .route("/api/books/:id/progress/", get(get_book_progress).post(update_book_progress))
+        .route("/api/books/:id/notes/", get(get_book_notes).post(create_book_note))
+        .route("/api/books/:id/notes/:note_id/", delete(delete_book_note))
         .route("/api/free-books/", get(list_free_books))
         .route("/api/free-books/import/", post(import_free_book))
         .route("/api/recommend/", get(recommend_books))

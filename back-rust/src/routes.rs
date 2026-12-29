@@ -11,8 +11,8 @@ use std::sync::{Arc, Mutex};
 use crate::{
     gutenberg::search_gutenberg,
     models::{
-        AskRequest, AskResponse, Book, CreateReviewRequest, FreeBookImportRequest, ReadingProgress,
-        Review, UpdateProgressRequest,
+        AskRequest, AskResponse, Book, BookNote, CreateNoteRequest, CreateReviewRequest,
+        FreeBookImportRequest, ReadingProgress, Review, UpdateProgressRequest,
     },
     rag::{generate_rag_answer, retrieve_relevant_books},
 };
@@ -108,12 +108,66 @@ pub async fn get_similar_books(
     Json(retrieve_relevant_books(&others, &query, params.limit.unwrap_or(4)))
 }
 
-pub async fn scan_book(Path(id): Path<i64>) -> Json<Value> {
+pub async fn scan_book(
+    State(db): State<DbPool>,
+    Path(id): Path<i64>,
+) -> Json<Value> {
+    let url = {
+        let conn = db.lock().unwrap();
+        conn.query_row(
+            "SELECT url FROM books_book WHERE id = ?1",
+            params![id],
+            |r| r.get::<_, String>(0),
+        )
+        .unwrap_or_default()
+    };
+
+    let lower = url.to_lowercase();
+    let mut warnings: Vec<&str> = vec![];
+    let mut score = 0i32;
+
+    if lower.starts_with("http://") {
+        warnings.push("Link uses insecure HTTP instead of HTTPS.");
+        score += 1;
+    } else if !lower.starts_with("https://") && !lower.is_empty() {
+        warnings.push("Link uses an unusual URL scheme.");
+        score += 2;
+    }
+
+    for ext in [".exe", ".bat", ".cmd", ".ps1", ".sh", ".msi", ".scr", ".js"] {
+        if lower.ends_with(ext) {
+            warnings.push("Link points to an executable file extension.");
+            score += 3;
+            break;
+        }
+    }
+
+    for pat in ["bit.ly/", "tinyurl.com/", "@", "javascript:", "data:"] {
+        if lower.contains(pat) {
+            warnings.push("Link contains a suspicious redirect or obfuscated pattern.");
+            score += 2;
+            break;
+        }
+    }
+
+    let status = if score >= 3 {
+        "high_risk"
+    } else if score >= 1 {
+        "caution"
+    } else {
+        "safe"
+    };
+
     Json(json!({
         "book_id": id,
-        "status": "clean",
-        "safe": true,
-        "message": "Rust security scanner: no threats detected."
+        "status": status,
+        "safe": status == "safe",
+        "warnings": warnings,
+        "message": if warnings.is_empty() {
+            "Security scan passed: HTTPS/format checks found no suspicious patterns."
+        } else {
+            "Security scan flagged potential issues with this link."
+        }
     }))
 }
 
@@ -399,4 +453,77 @@ pub async fn update_book_progress(
         status: valid_status,
         updated_at,
     }))
+}
+
+pub async fn get_book_notes(
+    State(db): State<DbPool>,
+    Path(id): Path<i64>,
+) -> Json<Vec<BookNote>> {
+    let conn = db.lock().unwrap();
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT id, book_id, page_index, note, created_at FROM books_note WHERE book_id = ?1 ORDER BY page_index ASC, id DESC",
+    ) else {
+        return Json(vec![]);
+    };
+    let Ok(rows) = stmt.query_map(params![id], |row| {
+        Ok(BookNote {
+            id: row.get(0)?,
+            book_id: row.get(1)?,
+            page_index: row.get(2)?,
+            note: row.get(3)?,
+            created_at: row.get(4)?,
+        })
+    }) else {
+        return Json(vec![]);
+    };
+    Json(rows.filter_map(Result::ok).collect())
+}
+
+pub async fn create_book_note(
+    State(db): State<DbPool>,
+    Path(id): Path<i64>,
+    Json(payload): Json<CreateNoteRequest>,
+) -> Result<Json<BookNote>, StatusCode> {
+    let note = payload.note.trim().to_string();
+    let page_index = payload.page_index.max(0);
+    let text = if note.is_empty() {
+        format!("Bookmark on page {}", page_index + 1)
+    } else {
+        note
+    };
+
+    let conn = db.lock().unwrap();
+    conn.execute(
+        "INSERT INTO books_note (book_id, page_index, note) VALUES (?1, ?2, ?3)",
+        params![id, page_index, text],
+    )
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let note_id = conn.last_insert_rowid();
+    let created_at: String = conn
+        .query_row(
+            "SELECT created_at FROM books_note WHERE id = ?1",
+            params![note_id],
+            |row| row.get(0),
+        )
+        .unwrap_or_default();
+
+    Ok(Json(BookNote {
+        id: note_id,
+        book_id: id,
+        page_index,
+        note: text,
+        created_at,
+    }))
+}
+
+pub async fn delete_book_note(
+    State(db): State<DbPool>,
+    Path((book_id, note_id)): Path<(i64, i64)>,
+) -> StatusCode {
+    let conn = db.lock().unwrap();
+    let _ = conn.execute(
+        "DELETE FROM books_note WHERE id = ?1 AND book_id = ?2",
+        params![note_id, book_id],
+    );
+    StatusCode::NO_CONTENT
 }

@@ -20,6 +20,9 @@ function BookReader() {
   const [fontSize, setFontSize] = useState(16);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchMsg, setSearchMsg] = useState("");
+  const [notes, setNotes] = useState([]);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [noteInput, setNoteInput] = useState("");
   const [loading, setLoading] = useState(true);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
   const [barVisible, setBarVisible] = useState(true);
@@ -52,12 +55,14 @@ function BookReader() {
     Promise.all([
       axios.get(apiUrl(`/api/books/${id}/read/`)),
       axios.get(apiUrl(`/api/books/${id}/progress/`)).catch(() => ({ data: null })),
+      axios.get(apiUrl(`/api/books/${id}/notes/`)).catch(() => ({ data: [] })),
     ])
-      .then(([res, progRes]) => {
+      .then(([res, progRes, notesRes]) => {
         const loadedPages = res.data.pages || [];
         setBook(res.data.book);
         setPages(loadedPages);
         setSource(res.data.source || "description");
+        setNotes(Array.isArray(notesRes?.data) ? notesRes.data : []);
         const localSaved = Number(localStorage.getItem(`bookai_progress_${id}`) || 0);
         const remoteSaved = progRes?.data?.page_index ?? 0;
         const startIdx = Math.min(
@@ -93,6 +98,25 @@ function BookReader() {
     } else {
       setSearchMsg("No match found");
     }
+  };
+
+  const handleAddNote = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await axios.post(apiUrl(`/api/books/${id}/notes/`), {
+        page_index: pageIndex,
+        note: noteInput.trim(),
+      });
+      setNotes((prev) => [res.data, ...prev]);
+      setNoteInput("");
+    } catch {
+      // ignore if backend unreachable
+    }
+  };
+
+  const handleDeleteNote = async (noteId) => {
+    setNotes((prev) => prev.filter((n) => n.id !== noteId));
+    await axios.delete(apiUrl(`/api/books/${id}/notes/${noteId}/`)).catch(() => {});
   };
 
   const goNext = useCallback(() => {
@@ -207,9 +231,64 @@ function BookReader() {
               Find
             </button>
           </form>
+          <button
+            type="button"
+            onClick={() => setNotesOpen((o) => !o)}
+            style={{
+              padding: "6px 10px",
+              borderRadius: "8px",
+              border: notesOpen ? "1px solid #c9a96e" : "1px solid #2a2a2e",
+              background: notesOpen ? "rgba(201,169,110,0.16)" : "#141416",
+              color: "#c9a96e",
+              fontSize: "12px",
+              cursor: "pointer",
+            }}
+          >
+            Bookmarks & Notes ({notes.length})
+          </button>
           {searchMsg && <span style={{ fontSize: "11.5px", color: "#c9a96e" }}>{searchMsg}</span>}
         </div>
       </div>
+
+      {/* BOOKMARKS & NOTES DRAWER */}
+      {notesOpen && (
+        <div style={{ background: "#111113", border: "1px solid #26262b", borderRadius: "12px", padding: "14px 16px", marginBottom: "16px" }}>
+          <form onSubmit={handleAddNote} style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: notes.length ? "12px" : 0 }}>
+            <input
+              type="text"
+              value={noteInput}
+              onChange={(e) => setNoteInput(e.target.value)}
+              placeholder={`Add note or highlight for page ${pageIndex + 1}...`}
+              style={{ flex: "1 1 220px", padding: "7px 10px", borderRadius: "8px", border: "1px solid #2a2a2e", background: "#0c0c0e", color: "#eee", fontSize: "12.5px" }}
+            />
+            <button
+              type="submit"
+              style={{ padding: "7px 12px", borderRadius: "8px", border: "none", background: "#c9a96e", color: "#0a0a0a", fontWeight: 700, fontSize: "12px", cursor: "pointer" }}
+            >
+              Bookmark Page {pageIndex + 1}
+            </button>
+          </form>
+          <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+            {notes.map((n) => (
+              <div key={n.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", padding: "6px 10px", background: "#0c0c0e", borderRadius: "8px", fontSize: "12.5px" }}>
+                <button
+                  onClick={() => setPageIndex(Math.min(n.page_index, maxIndex))}
+                  style={{ background: "none", border: "none", color: "#c9a96e", fontWeight: 600, cursor: "pointer", padding: 0, textAlign: "left" }}
+                >
+                  p.{n.page_index + 1}: <span style={{ color: "#d4d0c8", fontWeight: 400 }}>{n.note}</span>
+                </button>
+                <button
+                  onClick={() => handleDeleteNote(n.id)}
+                  aria-label="Delete note"
+                  style={{ background: "none", border: "none", color: "#777", cursor: "pointer", fontSize: "12px" }}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* RESPONSIVE 1-PAGE (PHONE) OR 2-PAGE (LAPTOP) 3D BOOK SPREAD */}
       <div

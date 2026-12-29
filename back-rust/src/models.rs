@@ -62,3 +62,18 @@ pub struct UpdateProgressRequest {
     pub page_index: Option<i64>,
     pub status: Option<String>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BookNote {
+    pub id: i64,
+    pub book_id: i64,
+    pub page_index: i64,
+    pub note: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateNoteRequest {
+    pub page_index: i64,
+    pub note: String,
+}

@@ -1,10 +1,11 @@
 use crate::models::Book;
 use serde_json::{json, Value};
 
-/// Scores books against a query using keyword overlap across title, author, and description.
+/// Scores books against a query using weighted TF-style scoring:
+/// title matches (4x), author matches (3x), description matches (1x), plus exact phrase bonus (5x).
 pub fn retrieve_relevant_books(books: &[Book], query: &str, limit: usize) -> Vec<Book> {
-    let terms: Vec<String> = query
-        .to_lowercase()
+    let q_lower = query.trim().to_lowercase();
+    let terms: Vec<String> = q_lower
         .split_whitespace()
         .map(|s| s.trim_matches(|c: char| !c.is_alphanumeric()).to_string())
         .filter(|s| s.len() > 2)
@@ -17,13 +18,24 @@ pub fn retrieve_relevant_books(books: &[Book], query: &str, limit: usize) -> Vec
     let mut scored: Vec<(usize, &Book)> = books
         .iter()
         .map(|book| {
-            let haystack = format!(
-                "{} {} {}",
-                book.title.to_lowercase(),
-                book.author.to_lowercase(),
-                book.description.to_lowercase()
-            );
-            let score = terms.iter().filter(|t| haystack.contains(t.as_str())).count();
+            let title = book.title.to_lowercase();
+            let author = book.author.to_lowercase();
+            let desc = book.description.to_lowercase();
+
+            let mut score = 0usize;
+            for t in &terms {
+                let ts = t.as_str();
+                if title.contains(ts) {
+                    score += 4;
+                }
+                if author.contains(ts) {
+                    score += 3;
+                }
+                score += desc.matches(ts).count().min(3);
+            }
+            if !q_lower.is_empty() && (title.contains(&q_lower) || desc.contains(&q_lower)) {
+                score += 5;
+            }
             (score, book)
         })
         .collect();
@@ -97,5 +109,36 @@ pub async fn generate_rag_answer(query: &str, context_books: &[Book]) -> String 
             query,
             titles.join("\n- ")
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn title_match_ranks_above_description_match() {
+        let books = vec![
+            Book {
+                id: 1,
+                title: "Cooking Basics".into(),
+                rating: Some(4.0),
+                description: "Includes a brief chapter on astronomy.".into(),
+                author: "Chef A".into(),
+                url: "".into(),
+                image_url: None,
+            },
+            Book {
+                id: 2,
+                title: "Astronomy Atlas".into(),
+                rating: Some(4.8),
+                description: "Stars and galaxies.".into(),
+                author: "Dr. B".into(),
+                url: "".into(),
+                image_url: None,
+            },
+        ];
+        let results = retrieve_relevant_books(&books, "astronomy", 5);
+        assert_eq!(results.first().map(|b| b.id), Some(2));
     }
 }
