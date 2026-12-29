@@ -144,10 +144,9 @@ pub async fn read_book_pages(
     ];
 
     Ok(Json(json!({
-        "id": book.id,
-        "title": book.title,
-        "author": book.author,
-        "pages": pages
+        "book": book,
+        "pages": pages,
+        "source": "description"
     })))
 }
 
@@ -160,8 +159,10 @@ pub async fn visual_search_books(State(db): State<DbPool>) -> Json<Value> {
     }))
 }
 
-pub async fn list_free_books(Query(params): Query<SearchQuery>) -> Json<Vec<Value>> {
-    Json(search_gutenberg(params.q.as_deref()).await)
+pub async fn list_free_books(Query(params): Query<SearchQuery>) -> Json<Value> {
+    Json(json!({
+        "results": search_gutenberg(params.q.as_deref()).await
+    }))
 }
 
 pub async fn import_free_book(

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import axios from "axios";
+import { apiUrl } from "../api";
 
 const THEMES = {
   paper: { name: "Paper", bg: "#f5efe2", text: "#231f1a", border: "#dfd5c0", spine: "rgba(90,70,40,0.16)" },
@@ -47,7 +48,7 @@ function BookReader() {
   useEffect(() => {
     setLoading(true);
     axios
-      .get(`http://127.0.0.1:8000/api/books/${id}/read/`)
+      .get(apiUrl(`/api/books/${id}/read/`))
       .then((res) => {
         setBook(res.data.book);
         setPages(res.data.pages || []);

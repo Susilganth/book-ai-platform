@@ -1,8 +1,9 @@
-import { render, screen } from '@testing-library/react';
-import App from './App';
+import { render, screen } from "@testing-library/react";
+import App from "./App";
 
-test('renders learn react link', () => {
+test("renders BookAI navigation links", () => {
   render(<App />);
-  const linkElement = screen.getByText(/learn react/i);
-  expect(linkElement).toBeInTheDocument();
+  expect(screen.getByText(/Library & Search/i)).toBeInTheDocument();
+  expect(screen.getByText(/Free Online Books/i)).toBeInTheDocument();
+  expect(screen.getByText(/Ask AI Assistant/i)).toBeInTheDocument();
 });

@@ -7,6 +7,8 @@ import BookDetail from "./pages/BookDetail";
 import BookReader from "./pages/BookReader";
 import FreeBooks from "./pages/FreeBooks";
 import Settings from "./pages/Settings";
+import NotFound from "./pages/NotFound";
+import ErrorBoundary from "./components/ErrorBoundary";
 
 function AppShell() {
   const [installPrompt, setInstallPrompt] = useState(null);
@@ -98,6 +100,8 @@ function AppShell() {
               )}
               <button
                 onClick={() => setMenuOpen((o) => !o)}
+                aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
+                aria-expanded={menuOpen}
                 style={{
                   background: "var(--bg-elevated)",
                   color: "var(--text-primary)",
@@ -237,7 +241,6 @@ function AppShell() {
 
         {/* MAIN */}
         <main style={{ flex: 1, overflowY: "auto", padding: isMobile ? "18px 16px 72px" : "38px 48px" }}>
-          <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet" />
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/free-books" element={<FreeBooks />} />
@@ -245,6 +248,7 @@ function AppShell() {
             <Route path="/settings" element={<Settings />} />
             <Route path="/book/:id" element={<BookDetail />} />
             <Route path="/book/:id/read" element={<BookReader />} />
+            <Route path="*" element={<NotFound />} />
           </Routes>
         </main>
       </div>
@@ -254,9 +258,11 @@ function AppShell() {
 
 function App() {
   return (
-    <ThemeProvider>
-      <AppShell />
-    </ThemeProvider>
+    <ErrorBoundary>
+      <ThemeProvider>
+        <AppShell />
+      </ThemeProvider>
+    </ErrorBoundary>
   );
 }
 

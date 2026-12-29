@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
+import { apiUrl } from "../api";
 import { Link } from "react-router-dom";
 import CoverSearchModal from "../components/CoverSearchModal";
 
@@ -34,7 +35,7 @@ function Dashboard() {
       if (sortBy) params.sort = sortBy;
 
       axios
-        .get("http://127.0.0.1:8000/api/books/", { params })
+        .get(apiUrl("/api/books/"), { params })
         .then((res) => {
           setBooks(res.data);
           setLoading(false);

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
+import { apiUrl } from "../api";
 import { useNavigate } from "react-router-dom";
 
 function FreeBooks() {
@@ -14,7 +15,7 @@ function FreeBooks() {
     setLoading(true);
     setError("");
     axios
-      .get("http://127.0.0.1:8000/api/free-books/", { params: q ? { q } : {} })
+      .get(apiUrl("/api/free-books/"), { params: q ? { q } : {} })
       .then((res) => {
         setBooks(res.data.results || []);
         setLoading(false);
@@ -32,7 +33,7 @@ function FreeBooks() {
   const handleImportAndRead = async (book, openReader = false) => {
     setImportingId(book.gutenberg_id);
     try {
-      const res = await axios.post("http://127.0.0.1:8000/api/free-books/import/", book);
+      const res = await axios.post(apiUrl("/api/free-books/import/"), book);
       const id = res.data.id;
       navigate(openReader ? `/book/${id}/read` : `/book/${id}`);
     } catch {

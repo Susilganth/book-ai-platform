@@ -1,6 +1,7 @@
 import { useParams, Link } from "react-router-dom";
 import { useState, useEffect } from "react";
 import axios from "axios";
+import { apiUrl } from "../api";
 
 const STATUS_BADGE = {
   safe: { label: "Safe", bg: "rgba(34,197,94,0.12)", border: "rgba(34,197,94,0.35)", color: "#86efac" },
@@ -22,9 +23,9 @@ function BookDetail() {
       ? (() => {
           const form = new FormData();
           form.append("file", file);
-          return axios.post(`http://127.0.0.1:8000/api/books/${id}/scan/`, form);
+          return axios.post(apiUrl(`/api/books/${id}/scan/`), form);
         })()
-      : axios.post(`http://127.0.0.1:8000/api/books/${id}/scan/`);
+      : axios.post(apiUrl(`/api/books/${id}/scan/`));
 
     req
       .then((res) => {
@@ -38,8 +39,8 @@ function BookDetail() {
     setLoading(true);
     setScanReport(null);
     Promise.all([
-      axios.get(`http://127.0.0.1:8000/api/books/${id}/`),
-      axios.get(`http://127.0.0.1:8000/api/books/${id}/similar/`, { params: { limit: 4 } }).catch(() => ({ data: [] })),
+      axios.get(apiUrl(`/api/books/${id}/`)),
+      axios.get(apiUrl(`/api/books/${id}/similar/`), { params: { limit: 4 } }).catch(() => ({ data: [] })),
     ])
       .then(([bookRes, simRes]) => {
         setBook(bookRes.data);

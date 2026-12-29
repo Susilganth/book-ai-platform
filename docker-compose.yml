@@ -1,0 +1,22 @@
+services:
+  backend:
+    build: ./back-rust
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_PATH=/data/db.sqlite3
+    volumes:
+      - bookai-data:/data
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        REACT_APP_API_URL: http://localhost:8000
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
+volumes:
+  bookai-data:

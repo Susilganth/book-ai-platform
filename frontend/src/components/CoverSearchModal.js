@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
+import { apiUrl } from "../api";
 
 function CoverSearchModal({ isOpen, onClose, onApplyQuery }) {
   const [mode, setMode] = useState("upload"); // "upload" | "camera"
@@ -85,9 +86,9 @@ function CoverSearchModal({ isOpen, onClose, onApplyQuery }) {
         const form = new FormData();
         form.append("image", selectedFile);
         if (hint.trim()) form.append("hint", hint.trim());
-        res = await axios.post("http://127.0.0.1:8000/api/books/visual-search/", form);
+        res = await axios.post(apiUrl("/api/books/visual-search/"), form);
       } else {
-        res = await axios.post("http://127.0.0.1:8000/api/books/visual-search/", {
+        res = await axios.post(apiUrl("/api/books/visual-search/"), {
           image_base64: capturedBase64,
           hint: hint.trim(),
         });

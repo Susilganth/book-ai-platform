@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main, rust-version]
+  pull_request:
+    branches: [main, rust-version]
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: CI=true npm run build
+
+  rust-backend:
+    if: github.ref_name == 'rust-version' || hashFiles('back-rust/Cargo.toml') != ''
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: back-rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo check --release

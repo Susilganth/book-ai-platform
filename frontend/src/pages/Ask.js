@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { apiUrl } from "../api";
 
 function Ask() {
   const [question, setQuestion] = useState("");
@@ -13,7 +14,7 @@ function Ask() {
     setLoading(true);
     setResponse(null);
     try {
-      const res = await fetch("http://127.0.0.1:8000/api/ask/", {
+      const res = await fetch(apiUrl("/api/ask/"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question }),
